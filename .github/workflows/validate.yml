@@ -1,0 +1,37 @@
+name: Validate
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: make test
+      - name: Detect stale dashboards and SQL
+        run: |
+          python3 grafana/build.py
+          git diff --exit-code -- grafana
+          test -z "$(git ls-files --others --exclude-standard grafana)"
+      - name: Render the lab without a cluster
+        run: kubectl kustomize gitops/app > "$RUNNER_TEMP/rendered.yaml"
+  modules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4
+        with:
+          terraform_version: 1.12.2
+          terraform_wrapper: false
+      - run: make terraform-test

@@ -1,0 +1,58 @@
+name: Semantic release
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        type: choice
+        description: Stable version increment
+        options: [auto, patch, minor, major]
+        default: auto
+        required: true
+      publish:
+        type: boolean
+        default: false
+        description: Publish the tag and release on main
+permissions:
+  contents: read
+concurrency:
+  group: stable-release
+  cancel-in-progress: false
+jobs:
+  checks:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/validate.yml
+  version:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: tag
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          next=$(python3 scripts/semver.py "$BUMP")
+          echo "tag=$next" >> "$GITHUB_OUTPUT"
+          echo "Proposed release **$next** at \`$GITHUB_SHA\`" >> "$GITHUB_STEP_SUMMARY"
+  publish:
+    needs: version
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Publish exactly the validated commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" >/dev/null
+          gh release create "$TAG" --verify-tag --generate-notes --title "$TAG"

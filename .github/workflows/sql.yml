@@ -1,0 +1,31 @@
+name: Dashboard SQL
+on:
+  push:
+    branches: [main]
+    paths: ['grafana/**', 'scripts/check_sql.py', '.github/workflows/sql.yml']
+  pull_request:
+    paths: ['grafana/**', 'scripts/check_sql.py', '.github/workflows/sql.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Exercise each panel in an isolated database
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm -d --network none --name helper-pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine
+          trap 'docker stop helper-pg >/dev/null' EXIT
+          for n in {1..40}; do
+            if docker exec helper-pg pg_isready -h 127.0.0.1 -U postgres; then break; fi
+            sleep 1
+          done
+          python3 scripts/check_sql.py > "$RUNNER_TEMP/queries.sql"
+          cat grafana/schema.sql grafana/fixtures.sql "$RUNNER_TEMP/queries.sql" |
+            docker exec -i helper-pg psql -X -v ON_ERROR_STOP=1 -U postgres
