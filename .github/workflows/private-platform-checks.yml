@@ -1,0 +1,45 @@
+name: Private platform checks
+on:
+  push:
+    branches: [main]
+    paths: ['terraform/**', 'scripts/**', 'tests/**', '.github/workflows/private-platform*.yml']
+  pull_request:
+    paths: ['terraform/**', 'scripts/**', 'tests/**', '.github/workflows/private-platform*.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  plan:
+    name: Mock plan / ${{ matrix.root }}
+    strategy:
+      fail-fast: false
+      matrix:
+        root: [aws, azure, gcp, kong]
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e
+        with:
+          terraform_version: 1.12.2
+          terraform_wrapper: false
+      - name: Check format and run plans with mock providers
+        env:
+          ROOT: terraform/stacks/${{ matrix.root }}
+        run: |
+          terraform fmt -recursive -check terraform
+          terraform -chdir="$ROOT" init -input=false -backend=false -lockfile=readonly
+          terraform -chdir="$ROOT" validate
+          terraform -chdir="$ROOT" test
+  edge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: bash -n scripts/platform.sh
+      - run: bash scripts/check_kong.sh
+      - run: python3 -m unittest discover -s tests -v

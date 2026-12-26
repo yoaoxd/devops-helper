@@ -1,0 +1,94 @@
+name: Private platform delivery
+on:
+  workflow_dispatch:
+    inputs:
+      cloud:
+        type: choice
+        options: [aws, azure, gcp]
+        required: true
+        description: Cloud provider
+      layer:
+        type: choice
+        options: [cluster, kong]
+        required: true
+        description: Create the cluster before installing Kong
+      mode:
+        type: choice
+        options: [plan, apply]
+        default: plan
+        required: true
+        description: Plan by default
+      digest:
+        type: string
+        description: Review digest from a plan of this commit and target (apply only)
+        required: false
+permissions: {}
+concurrency:
+  group: private-platform-${{ inputs.cloud }}
+  cancel-in-progress: false
+jobs:
+  deliver:
+    if: github.ref == 'refs/heads/main' && github.event.repository.private && vars.ENABLE_PLATFORM_DELIVERY == 'true'
+    environment: ${{ inputs.mode }}-${{ inputs.cloud }}-${{ inputs.layer }}
+    runs-on:
+      group: platform-infra
+      labels: infra-${{ inputs.cloud }}
+    timeout-minutes: 100
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      CLOUD: ${{ inputs.cloud }}
+      LAYER: ${{ inputs.layer }}
+      MODE: ${{ inputs.mode }}
+      APPROVED_DIGEST: ${{ inputs.digest }}
+      CLUSTER_NAME: ${{ vars.CLUSTER_NAME }}
+      REGION: ${{ vars.REGION }}
+      STATE_STORE: ${{ vars.STATE_STORE }}
+      STATE_CONTAINER: ${{ vars.STATE_CONTAINER }}
+      K8S_VERSION: ${{ vars.K8S_VERSION }}
+      CLIENT_CIDR: ${{ vars.CLIENT_CIDR }}
+      MANAGEMENT_CIDR: ${{ vars.MANAGEMENT_CIDR }}
+      AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+      AWS_ZONES: ${{ vars.AWS_ZONES }}
+      EKS_BOOTSTRAP_ROLE: ${{ vars.EKS_BOOTSTRAP_ROLE }}
+      ARM_CLIENT_ID: ${{ vars.ARM_CLIENT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.ARM_SUBSCRIPTION_ID }}
+      ARM_TENANT_ID: ${{ vars.ARM_TENANT_ID }}
+      ARM_USE_OIDC: 'true'
+      ARM_USE_AZUREAD: 'true'
+      AKS_BOOTSTRAP_OBJECT_ID: ${{ vars.AKS_BOOTSTRAP_OBJECT_ID }}
+      GCP_PROJECT: ${{ vars.GCP_PROJECT }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e
+        with:
+          terraform_version: 1.12.2
+          terraform_wrapper: false
+      - if: inputs.cloud == 'aws'
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.REGION }}
+          allowed-account-ids: ${{ vars.AWS_ACCOUNT_ID }}
+          role-duration-seconds: 7200
+      - if: inputs.cloud == 'azure'
+        uses: azure/login@514eba5804f0f7e4d1ff10eb33856fe14bc5f3f2
+        with:
+          client-id: ${{ vars.ARM_CLIENT_ID }}
+          tenant-id: ${{ vars.ARM_TENANT_ID }}
+          subscription-id: ${{ vars.ARM_SUBSCRIPTION_ID }}
+      - if: inputs.cloud == 'gcp'
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77
+        with:
+          project_id: ${{ vars.GCP_PROJECT }}
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      - if: inputs.cloud == 'gcp'
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db
+        with:
+          install_components: gke-gcloud-auth-plugin
+      - name: Plan or apply the reviewed change set
+        run: bash scripts/platform.sh
