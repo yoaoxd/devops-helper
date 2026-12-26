@@ -8,3 +8,7 @@ __pycache__/
 *.pyc
 .DS_Store
 dist/
+!terraform/stacks/*/.terraform.lock.hcl
+terraform/stacks/kong/backend.tf
+gha-creds-*.json
+*.auto.tfvars.json

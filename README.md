@@ -5,11 +5,17 @@
 
 Reusable infrastructure modules, Grafana dashboards and delivery tools for a platform team. Start with a simulated incident, follow one model release across nine teams, then run the infrastructure and release checks locally.
 
-[Dashboard gallery](grafana/README.md) · [Terraform modules](terraform/README.md) · [GitOps drill](gitops/README.md) · [Actions](.github/workflows) · [Release guide](#release-a-version)
+[Private Kubernetes](terraform/stacks/README.md) · [Dashboard gallery](grafana/README.md) · [Terraform modules](terraform/README.md) · [GitOps drill](gitops/README.md) · [Actions](.github/workflows) · [Release guide](#release-a-version)
 
 [![The candidate handles 5% of operations and accounts for 150 of 180 failures. The stable and candidate p95 latency curves separate shortly after rollout.](grafana/previews/devops.png)](grafana/demo/devops.json)
 
 **Where would you look first?** The candidate takes 5% of traffic and accounts for 83% of failures. Open the [on-call dashboard](grafana/demo/devops.json), check the [CTO’s remaining error budget](grafana/demo/cto.json) and compare the [CFO’s unit costs](grafana/demo/cfo.json). All numbers are synthetic. [Read the incident walkthrough](https://github.com/yoaoxd/yoaoxd/blob/main/articles/grafana-dashboards.md).
+
+## Private Kubernetes with Kong
+
+Choose [EKS](terraform/modules/eks), [AKS](terraform/modules/aks) or [GKE](terraform/modules/gke). Start with a private control plane, private nodes and outbound NAT. Connect the management runner, then install [Kong](terraform/modules/kong) with a separate state and an internal HTTPS load balancer.
+
+[Run the checks](.github/workflows/private-platform-checks.yml) · [Configure OIDC and delivery](terraform/stacks/README.md) · [Read the architecture walkthrough](https://github.com/yoaoxd/yoaoxd/blob/main/articles/kubernetes-platform.md)
 
 ## Pick a starting point
 
@@ -17,7 +23,7 @@ Reusable infrastructure modules, Grafana dashboards and delivery tools for a pla
 | --- | --- | --- |
 | Explore a dashboard | [9 TestData JSONs](grafana/demo) | Import synthetic examples in Grafana without a database |
 | Connect telemetry | [9 PostgreSQL views and one Prometheus dashboard](grafana/live) | Bind a source at import or [prepare a file](scripts/provision.py) for provisioning |
-| Provision a foundation | [7 Terraform modules](terraform/modules) | Compose networks, object storage and Kubernetes namespace policies |
+| Provision a foundation | [11 Terraform modules](terraform/modules) | Compose networks, object stores, private clusters, Kong and tenant isolation |
 | Practice a rollout | [Kustomize app](gitops/app) and [controller examples](gitops/controllers) | Compare manual Argo CD sync with Flux reconciliation |
 | Review a change | [Validation](.github/workflows/validate.yml) and [PostgreSQL checks](.github/workflows/sql.yml) | Exercise fixture queries, module plans and generated files |
 | Cut a release | [Version calculator](scripts/semver.py) and [release workflow](.github/workflows/release.yml) | Preview a stable tag and optionally publish release notes |
@@ -55,4 +61,4 @@ python3 scripts/semver.py major --base v1.4.3
 
 Run **Actions → Semantic release** on `main` to preview the next version. The workflow runs the reusable validation jobs first. Review the separate Dashboard SQL check when changing queries. Select **publish** only when ready. That job checks the current main SHA, creates a new tag without moving existing tags and generates GitHub release notes for the checked commit. Only that job requests write access. If publication fails after tag creation, verify its target and finish the release from the existing tag. Do not bump again to repair missing notes.
 
-The workflows run checks and publish optional repository releases. Cloud credentials and deployment steps stay in the consuming project. Pin dependencies to reviewed revisions, protect the release branch and keep Terraform state and data source credentials outside Git.
+This public repository runs checks and supports optional releases. The private platform workflow requires an explicitly enabled private copy, OIDC federation and a restricted management runner. Pin dependencies to reviewed revisions, protect the release branch and keep Terraform state and data source credentials outside Git.
