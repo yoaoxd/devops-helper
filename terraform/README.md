@@ -1,6 +1,17 @@
 # Terraform foundations
 
-Pick modules independently. The [composition](examples/platform/main.tf) joins all seven only to exercise the interfaces. The mock suite requires Terraform 1.7+ and downloads the AWS, AzureRM, Google and Kubernetes providers. Run from the repository root.
+For complete private clusters see [EKS, AKS, GKE and Kong](stacks/README.md). That guide covers remote state, OIDC, private runner access and a TLS smoke test. Each cluster module creates its own network.
+
+| Cluster | Reusable module | Deployable root |
+| --- | --- | --- |
+| AWS | [EKS Auto Mode](modules/eks/main.tf) | [AWS](stacks/aws) |
+| Azure | [AKS with Cilium](modules/aks/main.tf) | [Azure](stacks/azure) |
+| Google Cloud | [GKE Standard](modules/gke/main.tf) | [Google Cloud](stacks/gcp) |
+| Gateway | [Kong Ingress Controller](modules/kong/main.tf) | [Kong](stacks/kong) |
+
+## Standalone foundations
+
+Pick modules independently. The [composition](examples/platform/main.tf) joins the seven standalone modules only to exercise the interfaces. The mock suite requires Terraform 1.7+ and downloads the AWS, AzureRM, Google and Kubernetes providers. Run from the repository root.
 
 ```sh
 make terraform-test
