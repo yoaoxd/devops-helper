@@ -1,0 +1,77 @@
+controller:
+  replicaCount: 2
+  podLabels:
+    role: edge-controller
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: topology.kubernetes.io/zone
+      whenUnsatisfiable: ScheduleAnyway
+      labelSelector:
+        matchLabels:
+          role: edge-controller
+  ingressController:
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+gateway:
+  replicaCount: 3
+  podLabels:
+    role: edge-proxy
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 2
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: topology.kubernetes.io/zone
+      whenUnsatisfiable: ScheduleAnyway
+      labelSelector:
+        matchLabels:
+          role: edge-proxy
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+  env:
+    database: "off"
+    admin_gui_listen: "off"
+  manager:
+    enabled: false
+  admin:
+    enabled: true
+    type: ClusterIP
+    clusterIP: None
+    http:
+      enabled: false
+    tls:
+      enabled: true
+  proxy:
+    type: LoadBalancer
+    http:
+      enabled: false
+    tls:
+      enabled: true
+      servicePort: 443
+      containerPort: 8443
+  extraObjects:
+    - apiVersion: networking.k8s.io/v1
+      kind: NetworkPolicy
+      metadata:
+        name: kong-proxy-ingress
+      spec:
+        podSelector:
+          matchLabels:
+            role: edge-proxy
+        policyTypes: [Ingress]
+        ingress:
+          - ports:
+              - {protocol: TCP, port: 8443}
+          - from:
+              - podSelector:
+                  matchLabels:
+                    role: edge-controller
+            ports:
+              - {protocol: TCP, port: 8444}

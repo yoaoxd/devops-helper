@@ -1,0 +1,4 @@
+gateway:
+  proxy:
+    annotations:
+      networking.gke.io/load-balancer-type: Internal
